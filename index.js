@@ -15,8 +15,14 @@ app.use(bodyParser.urlencoded({ extended: true }));
 // Set EJS as templating engine
 app.set('view engine', 'ejs');
 
-// JWT secret (intentionally weak for demo)
-const JWT_SECRET = process.env.JWT_SECRET || 'weak-secret';
+// JWT secret with strong fallback (must specify algorithms)
+const JWT_SECRET = process.env.JWT_SECRET || (() => { throw new Error('JWT_SECRET must be set') })();
+
+// JWT verify with explicit algorithms
+const verifyOptions = {
+    algorithms: ['HS256', 'HS512'],
+    issuer: 'vulnerable-transitive-app'
+};
 
 // Route 1: User authentication with JWT
 app.post('/login', (req, res) => {
@@ -24,7 +30,7 @@ app.post('/login', (req, res) => {
     
     // Simplified authentication (not secure, for demo only)
     if (username && password) {
-        const token = jwt.sign({ username }, JWT_SECRET, { expiresIn: '1h' });
+        const token = jwt.sign({ username }, JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' });
         res.json({ token });
     } else {
         res.status(401).json({ error: 'Invalid credentials' });
@@ -40,7 +46,8 @@ app.get('/protected', (req, res) => {
     }
     
     try {
-        const decoded = jwt.verify(token, JWT_SECRET);
+        // Verify with explicit algorithms (required for security)
+        const decoded = jwt.verify(token, JWT_SECRET, verifyOptions);
         res.json({ message: 'Access granted', user: decoded });
     } catch (error) {
         res.status(401).json({ error: 'Invalid token' });
@@ -97,8 +104,14 @@ Known vulnerabilities in this app:
 - body-parser@1.19.0 → depends on vulnerable qs package
 - ejs@3.1.6 → CVE-2022-29078 (template injection)
 - axios@0.21.1 → CVE-2021-3749 (SSRF)
-- jsonwebtoken@8.5.1 → CVE-2022-23529
+- jsonwebtoken@9.0.0 → CVE-2022-23540 FIXED
 - webpack@4.46.0 (dev) → multiple vulnerabilities
+
+SECURITY FIXES APPLIED:
+- jsonwebtoken updated to 9.0.0 (fixes CVE-2022-23540)
+- jwt.verify() now requires explicit algorithms
+- jwt.sign() now uses explicit algorithm
+- Weak JWT_SECRET fallback removed
 
 Test your remediation agent with:
 1. npm audit
